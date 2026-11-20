@@ -17,7 +17,7 @@ Add **kairos-skill** with the `npx skills add …` command from the user's KairO
 
 **Always authenticate** (`kairos whoami` → `Token valid: yes`) before calling tools.
 
-## Setup (hosted / production)
+## Setup (hosted / production) <a id="setup-hosted--production"></a>
 
 Run in order. Copy the skill install command from the user's KairOS **Dashboard → Connect your AI agent**.
 
@@ -50,17 +50,11 @@ kairos whoami    # Token valid: yes
 kairos tools     # lists implemented tools
 ```
 
-Tokens don't expire client-side — the server enforces revocation/expiry on every call. A **401** means the token was revoked or expired (user mints a new one); a **403** means the token is scoped and the tool isn't in its allowlist.
+Tokens don't expire client-side. A **401** means revoked or expired (the user mints a new one); a **403** means a scoped token without that tool.
 
-### Public-beta fair use
+Details, including the public-beta fair-use limits (calls per minute, active tokens): [auth.md](references/auth.md)
 
-During the public beta, API access and token creation are included for authenticated users. The API applies a best-effort, fail-open fair-use safeguard targeting **120 tool calls per rolling minute**. It counts post-execution audit rows, so this target is not a strict upper bound. Each account may have up to **five active API tokens**. Revoked and expired tokens do not count; revoke an active token in KairOS Settings before creating another.
-
-These are transparent fair-use safeguards for the beta, not a paid quota or feature paywall.
-
-Details: [auth.md](references/auth.md)
-
-## Calling tools
+## Calling tools <a id="calling-tools"></a>
 
 Prefer the CLI (handles auth headers). KairOS is at **https://kairos.querobines.com** (stored as `api_url` in credentials after login).
 
@@ -75,7 +69,7 @@ kairos call query_calendar '{"from":"2026-06-01","to":"2026-06-30"}'
 kairos call create_task '{"title":"Follow up with Acme","status":"todo","priority":"high","dueAt":"2026-07-15T17:00:00.000Z"}'
 kairos call schedule_event '{"title":"Standup","start":"2026-06-10T09:00:00Z","end":"2026-06-10T09:30:00Z","calendarId":"personal"}'
 kairos call create_lead '{"company":"Acme","role":"Staff Engineer"}'
-# Budget: query categories first, then pass the UUID (you infer Food from "Coffee")
+# Budget: pass a real category UUID, or omit categoryId to leave uncategorized
 kairos call query_budget_categories '{"type":"expense"}'
 kairos call record_expense '{"amount":42.5,"currency":"USD","date":"2026-06-03","note":"Coffee","categoryId":"<food-category-uuid>"}'
 
@@ -83,7 +77,7 @@ kairos call record_expense '{"amount":42.5,"currency":"USD","date":"2026-06-03",
 kairos call create_task '{"title":"Clean water filter","dueAt":"2026-07-01T09:00:00.000Z","recurrence":{"unit":"month","interval":3,"anchor":"completion"}}'
 ```
 
-**Budget categories:** KairOS does **not** infer merchants or guess from `note` (e.g. Panda Express / “lunch” → Food). **You** do: call `query_budget_categories`, pick the category whose meaning fits the merchant/note, and pass that category’s UUID as `categoryId`. A category **name** or generic synonym (`lunch`, `grocery`) on `categoryId` also resolves to an existing category (case- and accent-insensitive). If the name is ambiguous or matches nothing, the tool errors with the candidate list — it never creates a category. Omitting `categoryId` leaves the entry uncategorized.
+**Budget categories:** Pass a `categoryId` UUID from `query_budget_categories`, or omit it to leave the entry uncategorized. Do **not** infer or guess a category from `note` or merchant names. If the user named a category, pass that name or UUID as `categoryId` (names resolve case- and accent-insensitively against existing categories; ambiguous or unknown names error with the candidate list — a category is never created).
 
 **Recurring tasks:** for any "every N days/weeks/months/years" reminder or chore, set `recurrence` on `create_task` (`unit` = day|week|month|year, `interval` = N, `anchor` = `completion` default or `due`). Completing the task with `complete_task` spawns the next occurrence and returns `{task, next}`. Do **not** model personal recurring reminders as repeating calendar events or external cron jobs.
 
@@ -91,7 +85,7 @@ Full payloads: [tools.md](references/tools.md)
 
 **User-facing language:** answer in plain language (_What’s on my calendar and tasks today?_) — do not dump raw JSON unless debugging.
 
-## Due dates & timeframes
+## Due dates & timeframes <a id="due-dates"></a>
 
 A task **without** `dueAt` floats in every active list indefinitely — it will keep showing up as "current" no matter how far off the user meant it. So resolve the user's intent into a concrete date whenever they give any timeframe signal.
 
@@ -127,14 +121,38 @@ kairos call create_task '{"title":"Pick a template","projectId":"<uuid>","milest
 kairos call query_next_action '{}'
 ```
 
-## Web app vs CLI
+## MCP (Cursor and other MCP clients) <a id="mcp-cursor-and-other-mcp-clients"></a>
+
+The hosted Streamable HTTP endpoint is `https://kairos.querobines.com/api/mcp`. Auth is the same `kairos_sk_` Bearer token as the CLI. **Read** tools run immediately. **Write** tools do **not** change data until the user approves them in **KairOS → Settings → Activity** — do not treat a client confirm dialog as authorization. The Agent CLI (`kairos call`) is unchanged and still runs tools immediately.
+
+Budget writes still need a real `categoryId` from `query_budget_categories`, or omit it to leave the entry uncategorized — never infer a category from the note.
+
+Cursor (`~/.cursor/mcp.json` or `.cursor/mcp.json`). Never put a real token in the file — use a placeholder and set `KAIROS_API_TOKEN` in the environment:
+
+```json
+{
+  "mcpServers": {
+    "kairos": {
+      "url": "https://kairos.querobines.com/api/mcp",
+      "headers": {
+        "Authorization": "Bearer ${KAIROS_API_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+Cursor also interpolates `${env:KAIROS_API_TOKEN}` in `headers`. A **401** means the token is missing, revoked, or expired.
+
+## Web app vs CLI <a id="web-app-vs-cli"></a>
 
 | Path                  | How data changes                                                  |
 | --------------------- | ----------------------------------------------------------------- |
 | **You (CLI / tools)** | `POST /api/ai/tools/:name` → database                             |
+| **You (MCP)**         | `POST /api/mcp` → reads run; writes wait for Settings → Activity  |
 | **User (browser)**    | Feature pages (calendar, tasks, leads, budget) via server actions |
 
-There is **no dashboard quick-add** for tools — agents use the CLI.
+There is **no dashboard quick-add** for tools — agents use the CLI or MCP.
 
 After you create or update data via CLI:
 
@@ -146,11 +164,12 @@ If the user says “I don’t see it in the app,” confirm same login account, 
 
 ## Safety (v1)
 
-- **No confirmation prompts** — tools run immediately. Safety comes from reversibility + the audit log (every call is recorded). There are **no hard-delete tools**: `delete_task`, `delete_lead`, `delete_project`, `delete_milestone`, `delete_budget_entry`, and `delete_budget_category` all soft-delete (`deleted_at`; leads restore via `reopen_lead`); `cancel_event` **soft-cancels** (`canceled_at`). Every entity is recoverable; undelete/uncancel is not yet an agent tool.
+- **CLI / HTTP tools** run immediately (reversibility + audit log). **MCP writes** do not: they wait for the user to approve in **Settings → Activity**.
+- There are **no hard-delete tools**: `delete_task`, `delete_lead`, `delete_project`, `delete_milestone`, `delete_budget_entry`, and `delete_budget_category` all soft-delete (`deleted_at`; leads restore via `reopen_lead`); `cancel_event` **soft-cancels** (`canceled_at`). Every entity is recoverable; undelete/uncancel is not yet an agent tool.
 - Only operate on the authenticated user’s data.
 - Still tell the user in plain language what you changed (especially cancels and status changes), even though no prompt is required.
 
 ## References
 
 - [auth.md](references/auth.md) — API tokens, flags, credentials, troubleshooting
-- [tools.md](references/tools.md) — tool names, payloads, HTTP shape
+- [tools.md](references/tools.md) — tool names, payloads, HTTP shape, MCP reads

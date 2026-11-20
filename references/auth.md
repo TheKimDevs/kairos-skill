@@ -27,7 +27,9 @@ kairos login --token kairos_sk_…
 
 API tokens **don't expire client-side** (the server enforces revocation/expiry on every call), so `kairos whoami` reports `Token valid: yes` and tools keep working until the user revokes the token. If a tool returns **401**, the token was revoked or expired — the user must mint a new one. A **403** means the token is scoped and the tool isn't in its allowlist.
 
-### Public-beta fair use
+MCP clients use the same token as `Authorization: Bearer` on `https://kairos.querobines.com/api/mcp`. Reads run immediately; writes wait for the user to approve them in KairOS → Settings → Activity. Cursor `mcp.json` setup: [SKILL.md § MCP](../SKILL.md#mcp-cursor-and-other-mcp-clients). The Agent CLI is unchanged.
+
+### Public-beta fair use <a id="public-beta-fair-use"></a>
 
 During the public beta, API access and token creation are included for authenticated users. The API applies a best-effort, fail-open fair-use safeguard targeting **120 tool calls per rolling minute**. It counts post-execution audit rows, so this target is not a strict upper bound. Each account may have up to **five active API tokens**. Revoked and expired tokens do not count; revoke an active token in KairOS Settings before creating another.
 
@@ -57,7 +59,7 @@ kairos call <toolName> '<json>'
 | `KAIROS_API_TOKEN` env | API token used directly (no login/file; wins)   |
 | `KAIROS_API_URL` env   | API base URL for the env-token path             |
 
-## Credentials
+## Credentials <a id="credentials"></a>
 
 `~/.config/kairos/credentials.json` (mode `600`):
 

@@ -4,7 +4,7 @@
 
 **KairOS** base URL: **https://kairos.querobines.com** (stored as `api_url` in credentials after login).
 
-Agents call tools via the CLI only. The web app has no dashboard quick-add for tools.
+Agents call tools via the CLI, or via MCP at `POST /api/mcp` (reads run immediately; writes return `pending_approval` until the user confirms in KairOS → Settings → Activity). The web app has no dashboard quick-add for tools. The Agent CLI is unchanged.
 
 ## Before calling tools
 
@@ -147,7 +147,7 @@ All fields optional. Soft-deleted tasks are always excluded. `activeOnly` exclud
 
 `status` defaults to `todo` when omitted. All of `leadId`, `projectId`, `milestoneId`, `order`, and `recurrence` are optional (omit for a standalone one-off task). `order` sequences the task within its milestone/project (lower runs first).
 
-**Server-enforced due dates:** `todo` and `in_progress` tasks **require** `dueAt` — the API rejects them without one. Use `status: "backlog"` (or `blocked`) for genuine someday items with no deadline.
+**Server-enforced due dates:** `todo` and `in_progress` tasks **require** `dueAt`; what to use instead for someday items: [SKILL.md § Due dates](../SKILL.md#due-dates).
 
 **Set `dueAt` whenever the user gives any timeframe.** Resolve natural language to a concrete ISO datetime in the user's local timezone (end-of-period → last day of the period, e.g. "end of July" → `2026-07-31`) and echo the resolved date back. A task with no `dueAt` stays in every active list indefinitely; only leave it unset for genuine no-deadline items, and pair that with `status: "backlog"`. See [SKILL.md § Due dates & timeframes](../SKILL.md).
 
@@ -317,9 +317,7 @@ Partial update. Prefer this over `create_lead` when the employer already exists 
 
 `currency` is optional — when omitted it falls back to the user's default currency (set in **Settings → Preferences**). Pass an explicit ISO 4217 code to override for a single entry.
 
-**Always categorize yourself:** call `query_budget_categories` (or reuse the list from this turn), then pass the matching category’s UUID as `categoryId`. Infer from merchant/note meaning — e.g. Panda Express / coffee shop → Food; Grab car → Transport; supermarket run → Grocery. KairOS does **not** classify brands.
-
-`categoryId` also accepts a category **name** or generic English synonym (`lunch`, `groceries`, `taxi`, …), matched case- and accent-insensitively against the user’s existing categories. A unique match is stored as that category’s id. Ambiguous or unknown names error with the candidate list — a category is never created automatically. When `categoryId` is omitted, the entry stays uncategorized; `note` is never used to guess a category.
+`categoryId` takes a UUID from `query_budget_categories` or a category name the user gave; leave it out for an uncategorized entry. The category rules (never guess one, how names resolve): [SKILL.md § Calling tools](../SKILL.md#calling-tools).
 
 Calling with the same `amount`, `date`, `note`, and `categoryId` within 5 minutes of a prior call returns the existing entry instead of creating a duplicate — safe to retry after a timeout or unclear response without double-recording an expense.
 
@@ -336,7 +334,7 @@ Calling with the same `amount`, `date`, `note`, and `categoryId` within 5 minute
 }
 ```
 
-`currency` is optional here too (defaults to the user's saved default currency). Same rule as `record_expense`: prefer a UUID from `query_budget_categories`; a unique name/synonym also resolves to an existing category, and ambiguous or unknown names error with candidates (never auto-created). Same 5-minute dedupe behavior as `record_expense`: an identical repeat call within 5 minutes returns the existing entry rather than inserting a duplicate.
+`currency` is optional here too (defaults to the user's saved default currency). Same rule as `record_expense`: pass a UUID from `query_budget_categories` or omit `categoryId` (uncategorized). Do not infer a category from the note or a merchant name. If the user named a category, a unique name also resolves to an existing category; ambiguous or unknown names error with candidates (never auto-created). Same 5-minute dedupe behavior as `record_expense`: an identical repeat call within 5 minutes returns the existing entry rather than inserting a duplicate.
 
 ### `query_budget`
 
