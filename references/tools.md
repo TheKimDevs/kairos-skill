@@ -392,6 +392,27 @@ Optional `categoryId` filter (UUID, or `null` for uncategorized only).
 
 All fields except `id` are optional (same shape as create: `amount`, `currency`, `date`, `categoryId`, `note`, `type`). Use `query_budget_entries` to find the `id` first.
 
+### `categorize_budget_expenses`
+
+`POST /api/ai/tools/categorize_budget_expenses`
+
+```json
+{
+  "month": "2026-11",
+  "items": [
+    {
+      "entryId": "<uuid>",
+      "categoryId": "<expense category uuid>",
+      "expectedCategoryId": null
+    }
+  ]
+}
+```
+
+Sets **only** the category on existing expenses in `month`. `expectedCategoryId` is the entry's current category from `query_budget_entries` (`null` if uncategorized); if any entry changed since you read it, the whole batch is rejected. 1–50 items, unique `entryId`s, no other fields. Each entry must be an expense you own in that month (not a recurring template) and each category an active expense category you own. All-or-nothing: one bad item changes nothing. Leave ambiguous expenses out instead of guessing. Returns `{ month, updated, changes: [{ entryId, before, after }] }`.
+
+Over remote MCP this write needs approval in KairOS → Settings → Activity unless the API token is scoped to it and has auto-approve turned on for `categorize_budget_expenses`.
+
 ### `query_budget_by_category`
 
 `POST /api/ai/tools/query_budget_by_category`
