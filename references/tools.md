@@ -411,7 +411,7 @@ All fields except `id` are optional (same shape as create: `amount`, `currency`,
 
 Sets **only** the category on existing expenses in `month`. `expectedCategoryId` is the entry's current category from `query_budget_entries` (`null` if uncategorized); if any entry changed since you read it, the whole batch is rejected. 1–50 items, unique `entryId`s, no other fields. Each entry must be an expense you own in that month (not a recurring template) and each category an active expense category you own. All-or-nothing: one bad item changes nothing. Leave ambiguous expenses out instead of guessing. Returns `{ month, updated, changes: [{ entryId, before, after }] }`.
 
-Over remote MCP this write needs approval in KairOS → Settings → Activity unless the API token is scoped to it and has auto-approve turned on for `categorize_budget_expenses`.
+Over remote MCP this write needs approval in KairOS → Settings → Activity unless the API token may use it and has auto-approve turned on for `categorize_budget_expenses` (the token's Edit token dialog in Settings, under "Skip my approval for").
 
 ### `query_budget_by_category`
 
