@@ -4,7 +4,7 @@
 
 **KairOS** base URL: **https://kairos.querobines.com** (stored as `api_url` in credentials after login).
 
-Agents call tools via the CLI, or via MCP at `POST /api/mcp` (reads run immediately; writes return `pending_approval` until the user confirms in KairOS → Settings → Activity). The web app has no dashboard quick-add for tools. The Agent CLI is unchanged.
+Agents call tools via the CLI, or via MCP at `POST /api/mcp` (read tools only; a write over MCP fails as an unknown tool — use the CLI). The web app has no dashboard quick-add for tools. The Agent CLI is unchanged.
 
 ## Before calling tools
 
@@ -17,7 +17,8 @@ Auth: `Authorization: Bearer <access_token>` from `~/.config/kairos/credentials.
 ## After calling tools
 
 - Writes persist immediately in the database.
-- User can verify in **Settings → Activity** (`ai_tool_call_log`).
+- User can verify in **Activity** (top menu; `ai_tool_call_log`).
+- A write by id that is not the user's (or does not exist) fails with `<Entity> not found: <id>`, and so does a link to one (`leadId`, `projectId`, `milestoneId`, `categoryId`). Deleting something twice succeeds.
 - Open browser tabs may lag ~60s — see [SKILL.md § Web app vs CLI](../SKILL.md#web-app-vs-cli).
 
 ## HTTP shape
@@ -41,7 +42,7 @@ List tools: `GET /api/ai/tools` → `{ "ok": true, "data": [{ "name", "descripti
 }
 ```
 
-Returns calendar events (ISO date strings for `start`/`end`).
+`from` and `to` are days in the user's time zone, both inclusive. Returns calendar events (ISO date strings for `start`/`end`).
 
 ### `schedule_event`
 
@@ -119,12 +120,12 @@ Task objects use ISO strings for `dueAt`, `createdAt`, and `updatedAt`.
   "leadId": "<uuid>",
   "projectId": "<uuid>",
   "milestoneId": "<uuid>",
-  "dueAtFrom": "2026-05-01T00:00:00.000Z",
-  "dueAtTo": "2026-05-31T23:59:59.000Z"
+  "dueAtFrom": "2026-05-01",
+  "dueAtTo": "2026-05-31"
 }
 ```
 
-All fields optional. Soft-deleted tasks are always excluded. `activeOnly` excludes `done` (DB filter, same as projects). `projectId` / `milestoneId` return only tasks linked to that project or milestone. `dueAtFrom` / `dueAtTo` filter by due-date range (tasks without a due date are excluded). Returned tasks include their `recurrence` when set.
+All fields optional. Soft-deleted tasks are always excluded. `activeOnly` excludes `done` (DB filter, same as projects). `projectId` / `milestoneId` return only tasks linked to that project or milestone. `dueAtFrom` / `dueAtTo` filter by due-date range (tasks without a due date are excluded): a day (`YYYY-MM-DD`) covers that whole day in the user's time zone; an ISO date-time is an exact bound. Returned tasks include their `recurrence` when set.
 
 ### `create_task`
 
@@ -136,7 +137,7 @@ All fields optional. Soft-deleted tasks are always excluded. `activeOnly` exclud
   "description": "optional",
   "status": "todo",
   "priority": "high",
-  "dueAt": "2026-05-22T17:00:00.000Z",
+  "dueAt": "2026-05-22",
   "leadId": "<uuid>",
   "projectId": "<uuid>",
   "milestoneId": "<uuid>",
@@ -149,7 +150,7 @@ All fields optional. Soft-deleted tasks are always excluded. `activeOnly` exclud
 
 **Server-enforced due dates:** `todo` and `in_progress` tasks **require** `dueAt`; what to use instead for someday items: [SKILL.md § Due dates](../SKILL.md#due-dates).
 
-**Set `dueAt` whenever the user gives any timeframe.** Resolve natural language to a concrete ISO datetime in the user's local timezone (end-of-period → last day of the period, e.g. "end of July" → `2026-07-31`) and echo the resolved date back. A task with no `dueAt` stays in every active list indefinitely; only leave it unset for genuine no-deadline items, and pair that with `status: "backlog"`. See [SKILL.md § Due dates & timeframes](../SKILL.md).
+**Set `dueAt` whenever the user gives any timeframe.** Resolve natural language to a concrete day (end-of-period → last day of the period, e.g. "end of July" → `"2026-07-31"`) and echo the resolved date back. A day (`YYYY-MM-DD`) means that day in the user's time zone and shows all day; send an ISO date-time (e.g. `2026-05-22T17:00:00.000Z`) only for a specific time. A task with no `dueAt` stays in every active list indefinitely; only leave it unset for genuine no-deadline items, and pair that with `status: "backlog"`. See [SKILL.md § Due dates & timeframes](../SKILL.md).
 
 ### `update_task`
 
@@ -315,7 +316,7 @@ Partial update. Prefer this over `create_lead` when the employer already exists 
 }
 ```
 
-`currency` is optional — when omitted it falls back to the user's default currency (set in **Settings → Preferences**). Pass an explicit ISO 4217 code to override for a single entry.
+`currency` is optional — when omitted it falls back to the user's default currency (set in **Settings → Preferences**). Pass an explicit ISO 4217 code to override for a single entry. `date` (`YYYY-MM-DD`) is optional too and defaults to today in the user's time zone.
 
 `categoryId` takes a UUID from `query_budget_categories` or a category name the user gave; leave it out for an uncategorized entry. The category rules (never guess one, how names resolve): [SKILL.md § Calling tools](../SKILL.md#calling-tools).
 
@@ -334,7 +335,7 @@ Calling with the same `amount`, `date`, `note`, and `categoryId` within 5 minute
 }
 ```
 
-`currency` is optional here too (defaults to the user's saved default currency). Same rule as `record_expense`: pass a UUID from `query_budget_categories` or omit `categoryId` (uncategorized). Do not infer a category from the note or a merchant name. If the user named a category, a unique name also resolves to an existing category; ambiguous or unknown names error with candidates (never auto-created). Same 5-minute dedupe behavior as `record_expense`: an identical repeat call within 5 minutes returns the existing entry rather than inserting a duplicate.
+`currency` and `date` are optional here too (default: the user's saved currency, and today). Same rule as `record_expense`: pass a UUID from `query_budget_categories` or omit `categoryId` (uncategorized). Do not infer a category from the note or a merchant name. If the user named a category, a unique name also resolves to an existing category; ambiguous or unknown names error with candidates (never auto-created). Same 5-minute dedupe behavior as `record_expense`: an identical repeat call within 5 minutes returns the existing entry rather than inserting a duplicate.
 
 ### `query_budget`
 
@@ -410,8 +411,6 @@ All fields except `id` are optional (same shape as create: `amount`, `currency`,
 ```
 
 Sets **only** the category on existing expenses in `month`. `expectedCategoryId` is the entry's current category from `query_budget_entries` (`null` if uncategorized); if any entry changed since you read it, the whole batch is rejected. 1–50 items, unique `entryId`s, no other fields. Each entry must be an expense you own in that month (not a recurring template) and each category an active expense category you own. All-or-nothing: one bad item changes nothing. Leave ambiguous expenses out instead of guessing. Returns `{ month, updated, changes: [{ entryId, before, after }] }`.
-
-Over remote MCP this write needs approval in KairOS → Settings → Activity unless the API token may use it and has auto-approve turned on for `categorize_budget_expenses` (the token's Edit token dialog in Settings, under "Skip my approval for").
 
 ### `query_budget_by_category`
 

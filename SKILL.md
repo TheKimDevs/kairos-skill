@@ -33,7 +33,7 @@ The dashboard command is `npx skills add <github-owner>/kairos-skill` for that h
 
 ### 2. Connect with an API token
 
-The **user** creates a long-lived API token at **KairOS → Settings → API Tokens** (scopable to specific tools, revocable, optional expiry) and shares it with you. Then either:
+The **user** creates a long-lived API token at **KairOS → Settings → Agents** (scopable to specific tools, revocable, optional expiry) and shares it with you. Then either:
 
 ```bash
 # Preferred for headless / always-on: env var — no login, no credentials file
@@ -91,9 +91,9 @@ A task **without** `dueAt` floats in every active list indefinitely — it will 
 
 **Server-enforced:** `create_task` and `update_task` **reject** `todo` and `in_progress` tasks without `dueAt`. Use `status: "backlog"` (or `blocked`) for genuine someday items with no deadline.
 
-- **Infer by default, then echo it back.** Resolve natural language to a specific ISO `dueAt` and confirm the resolved date in plain language so the user can correct it:
-  - "by end of July" → `2026-07-31T…` · "next Friday" / "in two weeks" / "before the trip" → the specific date.
-  - Use the user's local timezone; end-of-period phrases resolve to the **last** day of that period.
+- **Infer by default, then echo it back.** Resolve natural language to a specific `dueAt` and confirm the resolved date in plain language so the user can correct it:
+  - "by end of July" → `"2026-07-31"` · "next Friday" / "in two weeks" / "before the trip" → the specific date.
+  - A bare day (`"YYYY-MM-DD"`) means that whole day in the user's time zone and shows as an all-day item; send an ISO date-time only when the user named a time. End-of-period phrases resolve to the **last** day of that period.
 - **Only ask** for a date when there is genuinely **no** timeframe signal at all (and the task clearly implies a deadline). For true someday/no-deadline items, leave `dueAt` unset **and** use `status: "backlog"` so it doesn't read as active work.
 - Applies to **all** tasks you create — career, learning, and life/chores alike.
 
@@ -123,9 +123,7 @@ kairos call query_next_action '{}'
 
 ## MCP (Cursor and other MCP clients) <a id="mcp-cursor-and-other-mcp-clients"></a>
 
-The hosted Streamable HTTP endpoint is `https://kairos.querobines.com/api/mcp`. Auth is the same `kairos_sk_` Bearer token as the CLI. **Read** tools run immediately. **Write** tools do **not** change data until the user approves them in **KairOS → Settings → Activity** — do not treat a client confirm dialog as authorization. The Agent CLI (`kairos call`) is unchanged and still runs tools immediately.
-
-Budget writes still need a real `categoryId` from `query_budget_categories`, or omit it to leave the entry uncategorized — never infer a category from the note.
+The hosted Streamable HTTP endpoint is `https://kairos.querobines.com/api/mcp`. Auth is the same `kairos_sk_` Bearer token as the CLI. MCP is **read-only**: it lists and runs only the 13 read tools (`query_*` and `get_lead_ev`), whatever the token allows. A write over MCP fails as an unknown tool ("Tool create_task not found"). To change data, use the Agent CLI (`kairos call`), which runs tools immediately.
 
 Cursor (`~/.cursor/mcp.json` or `.cursor/mcp.json`). Never put a real token in the file — use a placeholder and set `KAIROS_API_TOKEN` in the environment:
 
@@ -149,14 +147,14 @@ Cursor also interpolates `${env:KAIROS_API_TOKEN}` in `headers`. A **401** means
 | Path                  | How data changes                                                  |
 | --------------------- | ----------------------------------------------------------------- |
 | **You (CLI / tools)** | `POST /api/ai/tools/:name` → database                             |
-| **You (MCP)**         | `POST /api/mcp` → reads run; writes wait for Settings → Activity  |
+| **You (MCP)**         | `POST /api/mcp` → reads only                                      |
 | **User (browser)**    | Feature pages (calendar, tasks, leads, budget) via server actions |
 
 There is **no dashboard quick-add** for tools — agents use the CLI or MCP.
 
 After you create or update data via CLI:
 
-- **Settings → Activity** on KairOS shows each tool call (`ok` or `error`).
+- **Activity** (top menu) on KairOS shows each tool call (`ok` or `error`).
 - An **already-open** browser tab may show stale lists for up to ~**60 seconds** (client cache). Tell the user to **navigate away and back** (e.g. Dashboard → Tasks) or **refresh** to see changes immediately.
 - **New navigation** to a route always loads fresh server data.
 
@@ -164,7 +162,8 @@ If the user says “I don’t see it in the app,” confirm same login account, 
 
 ## Safety (v1)
 
-- **CLI / HTTP tools** run immediately (reversibility + audit log). **MCP writes** do not: they wait for the user to approve in **Settings → Activity**.
+- **CLI / HTTP tools** run immediately (reversibility + audit log). **MCP** only reads.
+- Deleting twice is safe. An id from another account reads as missing (`not found`).
 - There are **no hard-delete tools**: `delete_task`, `delete_lead`, `delete_project`, `delete_milestone`, `delete_budget_entry`, and `delete_budget_category` all soft-delete (`deleted_at`; leads restore via `reopen_lead`); `cancel_event` **soft-cancels** (`canceled_at`). Every entity is recoverable; undelete/uncancel is not yet an agent tool.
 - Only operate on the authenticated user’s data.
 - Still tell the user in plain language what you changed (especially cancels and status changes), even though no prompt is required.

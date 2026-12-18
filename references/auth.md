@@ -4,7 +4,7 @@ Agent-facing auth reference. Requires the **kairos-cli** npm package (`npm insta
 
 ## Entities
 
-- **User** — signs in to KairOS and mints an API token at **Settings → API Tokens**
+- **User** — signs in to KairOS and mints an API token at **Settings → Agents**
 - **AI Agent** — you; use this skill and the CLI
 - **KairOS** — hosted app at **https://kairos.querobines.com**; stores data and validates API tokens
 
@@ -12,7 +12,7 @@ Prefer plain language (_What's on my calendar and tasks today?_) instead of expo
 
 ## API tokens (the one auth path)
 
-Auth is a long-lived **`kairos_sk_` API token**. There is no browser login flow — the **user** creates the token in KairOS **Settings → API Tokens** (recommend: scope it to the tools you need, and set an expiry rather than "never"). The token is shown **once** — the user gives it to you to store securely.
+Auth is a long-lived **`kairos_sk_` API token**. There is no browser login flow — the **user** creates the token in KairOS **Settings → Agents** (recommend: scope it to the tools you need, and set an expiry rather than "never"). The token is shown **once** — the user gives it to you to store securely.
 
 Use it one of two ways:
 
@@ -27,7 +27,7 @@ kairos login --token kairos_sk_…
 
 API tokens **don't expire client-side** (the server enforces revocation/expiry on every call), so `kairos whoami` reports `Token valid: yes` and tools keep working until the user revokes the token. If a tool returns **401**, the token was revoked or expired — the user must mint a new one. A **403** means the token is scoped and the tool isn't in its allowlist.
 
-MCP clients use the same token as `Authorization: Bearer` on `https://kairos.querobines.com/api/mcp`. Reads run immediately; writes wait for the user to approve them in KairOS → Settings → Activity. Cursor `mcp.json` setup: [SKILL.md § MCP](../SKILL.md#mcp-cursor-and-other-mcp-clients). The Agent CLI is unchanged.
+MCP clients use the same token as `Authorization: Bearer` on `https://kairos.querobines.com/api/mcp`. MCP is read-only: only the read tools are listed and run. Cursor `mcp.json` setup: [SKILL.md § MCP](../SKILL.md#mcp-cursor-and-other-mcp-clients). The Agent CLI is unchanged.
 
 ### Public-beta fair use <a id="public-beta-fair-use"></a>
 
@@ -38,7 +38,7 @@ These are transparent fair-use safeguards for the beta, not a paid quota or feat
 ## Agent setup flow
 
 1. `kairos whoami` — if `Token valid: no` or `Not logged in`, a token is needed.
-2. Ask the **user** to create one at **https://kairos.querobines.com** → Settings → API Tokens and share it with you.
+2. Ask the **user** to create one at **https://kairos.querobines.com** → Settings → Agents and share it with you.
 3. `kairos login --token kairos_sk_…` (or export `KAIROS_API_TOKEN`).
 4. `kairos whoami` — expect `Token valid: yes`.
 
@@ -82,7 +82,7 @@ kairos call <toolName> '<json>'
 | --------------------------------------- | ---------------------------------------------------------------------- |
 | `Token valid: no` / `Not authenticated` | `kairos login --token <kairos_sk_…>` (user mints one in Settings)      |
 | `fetch failed`                          | KairOS unreachable — check network or try again                        |
-| Tool **401**                            | Token revoked/expired — user mints a new one in Settings → API Tokens  |
+| Tool **401**                            | Token revoked/expired — user mints a new one in Settings → Agents      |
 | Tool **403**                            | Token is scoped and the tool isn't in its allowlist                    |
 | `kairos login` asks for a token         | Expected — browser login is retired; always pass `--token`             |
 | CLI works, web UI stale                 | Same user? See [SKILL.md § Web app vs CLI](../SKILL.md#web-app-vs-cli) |
